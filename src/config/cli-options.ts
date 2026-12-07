@@ -876,6 +876,14 @@ export const commands: Commands = {
         required: true,
         positional: true,
       },
+      maxNodeIds: {
+        name: 'maxNodeIds',
+        type: 'integer',
+        description:
+          'Maximum node IDs per group. Defaults to 10. Set to the group count to include all IDs.',
+        required: false,
+        positional: false,
+      },
       pageIdx: {
         name: 'pageIdx',
         type: 'integer',
@@ -2180,6 +2188,14 @@ export const commands: Commands = {
         description: 'Targets a specific page by ID.',
         required: true,
         positional: true,
+      },
+      selector: {
+        name: 'selector',
+        type: 'string',
+        description:
+          'Return the accessibility subtree of the first main-frame element matching a Puppeteer selector (CSS, ::-p-text, ::-p-xpath, or >>>). Omit for the whole page. Returns an error if the element or its accessibility content is missing.',
+        required: false,
+        positional: false,
       },
       verbose: {
         name: 'verbose',

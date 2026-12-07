@@ -524,5 +524,9 @@
   {
     "name": "emulate_focused_pages",
     "flagType": "boolean"
+  },
+  {
+    "name": "idle_timeout_present",
+    "flagType": "boolean"
   }
 ]

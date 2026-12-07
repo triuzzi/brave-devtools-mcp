@@ -45,6 +45,7 @@ The CLI acts as a client to a background `brave-mcp` daemon (uses Unix sockets o
 - **Automatic Start**: The first time you call a tool (e.g., `list_pages`), the CLI automatically starts the MCP server and the browser in the background if they aren't already running.
 - **Persistence**: The same background instance is reused for subsequent commands, preserving the browser state (open pages, cookies, etc.).
 - **Manual Control**: You can explicitly manage the background process using `start`, `stop`, and `status`. The `start` command forwards all subsequent arguments to the underlying MCP server (e.g., `--headless`, `--userDataDir`) but not all args are supported. Run `brave-devtools start --help` for supported args. Headless is enabled by default. Isolated is enabled by default unless `--userDataDir` is provided.
+- **Idle Timeout**: By default, the daemon runs until you call `stop`. Start it with `--idleTimeout` and a duration in seconds, minutes or hours (e.g., `brave-devtools start --idleTimeout=30m`, or `90s`, `2h`) to close the browser it launched (along with all open pages) after that long without a tool call, or disconnect while leaving the browser open when using `--browserUrl`, `--wsEndpoint` or `--autoConnect`, and exit the daemon shortly afterwards (`status` does not count as a tool call). The next tool command starts a new daemon with only the default flags and the discovered config file: flags passed to `start` apply only to that daemon, so re-run `start` with your flags if you need them, or set `"idleTimeout": "30m"` in a discovered [configuration file](./configuration.md#configuration-file) to apply it to every daemon.
 
 ```sh
 # Check if the daemon is running
@@ -129,6 +130,18 @@ By default, the CLI outputs a human-readable summary of the tool's result. For p
 brave-devtools list_pages --output-format=json
 ```
 
+## Timeouts
+
+The CLI waits up to 180 seconds for a tool call. Pass `--rpc-timeout` with a duration in seconds, minutes or hours (e.g., `90s`, `5m`, `1h`) to wait for a different time, for example for a Lighthouse audit of a heavy page or a large heap snapshot:
+
+```sh
+brave-devtools lighthouse_audit 1 --rpc-timeout=5m
+```
+
+A tool's own `--timeout` does not change how long the CLI waits. For `--timeout` values close to or above 180 seconds, also pass a longer `--rpc-timeout`.
+
+When the time runs out, or when you stop the CLI (e.g., with Ctrl+C), the daemon cancels the tool call. A call that still waits for its turn or for the browser does not run. A tool that is already running is not interrupted: its result is discarded, and later calls that cannot run at the same time wait until it finishes. A cancelled call no longer counts as activity for `--idleTimeout`.
+
 ## Troubleshooting
 
 If the CLI hangs or fails to connect, try stopping the background process:
@@ -153,3 +166,17 @@ generation such as `wait_for` and `fill_form`.
 
 `brave-mcp` args are also filtered in `src/bin/brave-devtools.ts`
 because not all args make sense in a CLI interface.
+
+## Sessions
+
+By default, all commands share one daemon and browser. Pass `--sessionId=<id>`
+or set `BRAVE_DEVTOOLS_SESSION_ID` to scope `start`, `status`, `stop`, and
+tool calls to an isolated daemon and browser. Session IDs use hex digits and
+dashes (such as a UUID); `--sessionId` overrides `BRAVE_DEVTOOLS_SESSION_ID`.
+
+```sh
+SESSION_ID=$(uuidgen)
+brave-devtools start --sessionId="$SESSION_ID"
+brave-devtools list_pages --sessionId="$SESSION_ID"
+brave-devtools stop --sessionId="$SESSION_ID"
+```

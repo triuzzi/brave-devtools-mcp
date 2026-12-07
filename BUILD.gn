@@ -7,7 +7,7 @@ group("default") {
     ":devtools_deps",
     "//src:all",
     "//tests",
-    "//tests:run_brave_devtools_mcp_tests",
+    "//tests:brave_devtools_mcp_tests",
   ]
 }
 

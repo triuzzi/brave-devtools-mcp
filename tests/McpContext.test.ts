@@ -39,6 +39,7 @@ import {stableIdSymbol} from '../src/utils/id.js';
 
 import type {ServerConfig} from '../src/config/ServerConfig.js';
 import {
+  createMockExtension,
   createMockHTTPRequest,
   createMockMcpWorker,
   createMockPuppeteerBrowser,
@@ -761,6 +762,49 @@ describe('McpContext', () => {
     assert.deepStrictEqual(context.getSelectedPageFallback(), {
       wasClosed: false,
     });
+  });
+
+  it('ignores prerender page targets and tab targets in createPagesSnapshot', async () => {
+    const regularTarget = createMockPuppeteerTarget({
+      url: 'https://example.com/',
+    });
+    const prerenderTarget = createMockPuppeteerTarget({
+      url: 'https://example.com/prerendered',
+      subtype: 'prerender',
+    });
+    const tabTarget = createMockPuppeteerTarget({
+      url: 'https://example.com/',
+      type: TargetType.TAB,
+    });
+    const context = await createMockContext({
+      targets: [tabTarget, prerenderTarget, regularTarget],
+    });
+
+    const pages = context.getPages();
+    assert.strictEqual(pages.length, 1);
+    assert.strictEqual(pages[0].target, regularTarget);
+    assert.ok(context.isPageSelected(pages[0]));
+  });
+
+  it('ignores prerender page targets on targetcreated', async () => {
+    const browser = createMockPuppeteerBrowser();
+    const regularTarget = createMockPuppeteerTarget({
+      url: 'https://example.com/',
+    });
+    const context = await createMockContext({
+      browser,
+      targets: [regularTarget],
+    });
+    const prerenderTarget = createMockPuppeteerTarget({
+      url: 'https://example.com/prerendered',
+      subtype: 'prerender',
+    });
+
+    browser.emit('targetcreated', prerenderTarget);
+
+    const pages = context.getPages();
+    assert.strictEqual(pages.length, 1);
+    assert.strictEqual(pages[0].target, regularTarget);
   });
 
   it('does not operate on a closed and already-disposed selected page in onConfigChanged or release methods', async () => {
@@ -2172,6 +2216,137 @@ describe('McpContext', () => {
       context.releaseDevToolsComments();
 
       sinon.assert.calledOnceWithExactly(disposeCommentBridgeSpy);
+    });
+  });
+
+  describe('onBrowserClosed', () => {
+    it('disposes browser state and surfaces a reconnect notice on the next connection', async () => {
+      const browser1 = createMockPuppeteerBrowser();
+      browser1.targets.returns([createPageTarget().target]);
+      const browser2 = createMockPuppeteerBrowser();
+      browser2.targets.returns([createPageTarget().target]);
+      const getBrowser = sinon
+        .stub<[], Promise<Browser>>()
+        .onFirstCall()
+        .resolves(browser1)
+        .onSecondCall()
+        .resolves(browser2);
+      const taskRunner = new TaskRunner();
+      const context = McpContext.create(
+        undefined,
+        {
+          config: createMockServerConfig(),
+          heapSnapshotManager: new HeapSnapshotManager(taskRunner),
+          taskRunner,
+          getBrowser,
+        },
+        Locator,
+      );
+
+      await context.ensureBrowser();
+      assert.strictEqual(context.consumeReconnectNotice(), false);
+      const [firstPage] = context.getPages();
+      assert.ok(firstPage);
+      const disposeSpy = sinon.spy(firstPage, 'dispose');
+
+      context.onBrowserClosed();
+
+      sinon.assert.calledOnceWithExactly(disposeSpy);
+      assert.deepStrictEqual(context.getPages(), []);
+      assert.throws(() => context.browser, /Not connected to a browser/);
+
+      await context.ensureBrowser();
+      assert.strictEqual(context.consumeReconnectNotice(), true);
+      context.dispose();
+    });
+
+    it('is a no-op before a browser connects', async () => {
+      const browser = createMockPuppeteerBrowser();
+      browser.targets.returns([createPageTarget().target]);
+      const getBrowser = sinon.stub<[], Promise<Browser>>().resolves(browser);
+      const taskRunner = new TaskRunner();
+      const context = McpContext.create(
+        undefined,
+        {
+          config: createMockServerConfig(),
+          heapSnapshotManager: new HeapSnapshotManager(taskRunner),
+          taskRunner,
+          getBrowser,
+        },
+        Locator,
+      );
+
+      context.onBrowserClosed();
+      await context.ensureBrowser();
+
+      assert.strictEqual(context.consumeReconnectNotice(), false);
+      context.dispose();
+    });
+  });
+
+  describe('extension operation deadline', () => {
+    it('leaves no deadline timer pending after an install completes', async () => {
+      const browser = createMockPuppeteerBrowser();
+      browser.installExtension.resolves(createMockExtension({id: 'abcdef'}));
+      const context = await createMockContext({browser});
+      const clock = sinon.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout'],
+      });
+
+      const id = await context.installExtension('/tmp/extension');
+
+      assert.strictEqual(id, 'abcdef');
+      sinon.assert.calledOnceWithExactly(
+        browser.installExtension,
+        '/tmp/extension',
+      );
+      assert.strictEqual(clock.countTimers(), 0);
+    });
+
+    it('leaves no deadline timer pending after an uninstall completes', async () => {
+      const browser = createMockPuppeteerBrowser();
+      browser.uninstallExtension.resolves();
+      const context = await createMockContext({browser});
+      const clock = sinon.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout'],
+      });
+
+      await context.uninstallExtension('abcdef');
+
+      sinon.assert.calledOnceWithExactly(browser.uninstallExtension, 'abcdef');
+      assert.strictEqual(clock.countTimers(), 0);
+    });
+
+    it('reports an install past the deadline as possibly still completing', async () => {
+      const browser = createMockPuppeteerBrowser();
+      browser.installExtension.returns(new Promise(() => {}));
+      const context = await createMockContext({browser});
+      const clock = sinon.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout'],
+      });
+
+      const assertion = assert.rejects(
+        context.installExtension('/tmp/extension'),
+        /may still complete/,
+      );
+      await clock.runAllAsync();
+      await assertion;
+    });
+
+    it('reports an uninstall past the deadline with the retry hazard', async () => {
+      const browser = createMockPuppeteerBrowser();
+      browser.uninstallExtension.returns(new Promise(() => {}));
+      const context = await createMockContext({browser});
+      const clock = sinon.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout'],
+      });
+
+      const assertion = assert.rejects(
+        context.uninstallExtension('abcdef'),
+        /could not find extension/,
+      );
+      await clock.runAllAsync();
+      await assertion;
     });
   });
 

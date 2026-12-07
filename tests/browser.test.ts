@@ -8,6 +8,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {finished} from 'node:stream/promises';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 
 import sinon from 'sinon';
@@ -20,8 +21,10 @@ import {
   resolveBraveUserDataDirectory,
 } from '../src/BrowserManager.js';
 import {puppeteer, type Browser} from '../src/third_party/browser.js';
+import {flushLogs, saveLogsToFile} from '../src/utils/logger.js';
 
 import {
+  createMockChildProcess,
   createMockPuppeteerBrowser,
   createMockPuppeteerTarget,
   createMockServerConfig,
@@ -87,6 +90,9 @@ describe('browser', () => {
     });
 
     it('preserves WebSocket connection credentials for Puppeteer while redacting logs', async () => {
+      using dir = createTempDir('browser-log-redaction-');
+      const logPath = path.join(dir.path, 'connect.log');
+      const logFile = saveLogsToFile(logPath);
       const pptrBrowser = createMockPuppeteerBrowser();
       const connectStub = sinon
         .stub(puppeteer, 'connect')
@@ -101,17 +107,34 @@ describe('browser', () => {
         createMockServerConfig({wsEndpoint: endpoint, wsHeaders: headers}),
       );
 
-      await manager.ensureBrowser();
+      try {
+        await manager.ensureBrowser();
 
-      sinon.assert.calledOnceWithMatch(connectStub, {
-        browserWSEndpoint: endpoint,
-        wsOptions: {headers},
-      });
-      assert.deepStrictEqual(
-        connectStub.firstCall.args[0].wsOptions?.headers,
-        headers,
-      );
-      await manager.close();
+        sinon.assert.calledOnceWithMatch(connectStub, {
+          browserWSEndpoint: endpoint,
+          wsOptions: {headers},
+        });
+        assert.deepStrictEqual(
+          connectStub.firstCall.args[0].wsOptions?.headers,
+          headers,
+        );
+        await manager.close();
+      } finally {
+        await flushLogs(logFile);
+      }
+
+      const logContent = fs.readFileSync(logPath, 'utf8');
+      assert.ok(logContent.includes('Connecting Puppeteer to '));
+      assert.ok(logContent.includes('"Authorization":"[REDACTED]"'));
+      assert.ok(logContent.includes('"X-Test":"[REDACTED]"'));
+      for (const secret of [
+        'password',
+        'WS_SECRET_123',
+        'HEADER_SECRET_456',
+        'visible',
+      ]) {
+        assert.ok(!logContent.includes(secret));
+      }
     });
 
     it('launches a browser when no connect options are set and closes it on close()', async () => {
@@ -263,7 +286,8 @@ describe('browser', () => {
       const connectStub = sinon
         .stub(puppeteer, 'connect')
         .resolves(pptrBrowser);
-      // Unreachable HTTP probe must not block the stubbed connect path.
+      // The readiness probe only runs after a failed attach, so a healthy
+      // connect never fetches.
       const fetchStub = sinon
         .stub(globalThis, 'fetch')
         .rejects(new TypeError('fetch failed'));
@@ -279,7 +303,7 @@ describe('browser', () => {
       assert.strictEqual(browser, pptrBrowser);
       sinon.assert.calledOnce(connectStub);
       sinon.assert.notCalled(launchStub);
-      sinon.assert.calledOnce(fetchStub);
+      sinon.assert.notCalled(fetchStub);
       sinon.assert.calledWithMatch(connectStub, {
         browserURL: 'http://127.0.0.1:9222',
         protocolTimeout: PROTOCOL_TIMEOUT_MILLISECONDS,
@@ -379,6 +403,183 @@ describe('browser', () => {
         return true;
       });
       sinon.assert.calledOnce(connectStub);
+    });
+
+    describe('connect retries', () => {
+      const transient = (code = 'ECONNREFUSED') =>
+        Object.assign(new Error(`connect ${code} 127.0.0.1:9222`), {code});
+
+      beforeEach(() => {
+        // A failed attach probes the endpoint to explain itself. Keep the
+        // probe off the network so it cannot hold a timer or slow the backoff
+        // assertions.
+        sinon.stub(globalThis, 'fetch').rejects(new TypeError('fetch failed'));
+      });
+
+      it('retries a --browserUrl fetch failure and then succeeds', async () => {
+        const clock = sinon.useFakeTimers({
+          toFake: ['setTimeout', 'clearTimeout'],
+        });
+        const pptrBrowser = createMockPuppeteerBrowser();
+        const connectStub = sinon
+          .stub(puppeteer, 'connect')
+          .onFirstCall()
+          .rejects(
+            new TypeError('Failed to fetch browser webSocket URL', {
+              cause: new TypeError('fetch failed', {cause: transient()}),
+            }),
+          )
+          .onSecondCall()
+          .resolves(pptrBrowser);
+        const manager = new BrowserManager(
+          createMockServerConfig({browserUrl: 'http://127.0.0.1:9222'}),
+        );
+
+        const ensurePromise = manager.ensureBrowser();
+        await clock.tickAsync(249);
+        sinon.assert.calledOnce(connectStub);
+
+        await clock.tickAsync(1);
+        assert.strictEqual(await ensurePromise, pptrBrowser);
+        sinon.assert.calledTwice(connectStub);
+      });
+
+      it('retries a ws ErrorEvent wrapping an all-transient AggregateError', async () => {
+        const clock = sinon.useFakeTimers({
+          toFake: ['setTimeout', 'clearTimeout'],
+        });
+        const pptrBrowser = createMockPuppeteerBrowser();
+        const errorEvent = {
+          type: 'error',
+          message: '',
+          error: new AggregateError([transient(), transient('ECONNRESET')], ''),
+        };
+        const connectStub = sinon
+          .stub(puppeteer, 'connect')
+          .onFirstCall()
+          .rejects(errorEvent)
+          .onSecondCall()
+          .resolves(pptrBrowser);
+        const manager = new BrowserManager(
+          createMockServerConfig({wsEndpoint: 'ws://127.0.0.1:9222/devtools'}),
+        );
+
+        const ensurePromise = manager.ensureBrowser();
+        await clock.tickAsync(250);
+        assert.strictEqual(await ensurePromise, pptrBrowser);
+        sinon.assert.calledTwice(connectStub);
+      });
+
+      it('surfaces the last transient error after 3 attempts with exponential backoff', async () => {
+        const clock = sinon.useFakeTimers({
+          toFake: ['setTimeout', 'clearTimeout'],
+        });
+        const connectStub = sinon
+          .stub(puppeteer, 'connect')
+          .rejects(transient());
+        const manager = new BrowserManager(
+          createMockServerConfig({browserUrl: 'http://127.0.0.1:9222'}),
+        );
+
+        const rejection = assert.rejects(manager.ensureBrowser(), err => {
+          assert.ok(err instanceof Error);
+          assert.ok(err.cause instanceof Error);
+          assert.match(err.cause.message, /ECONNREFUSED/);
+          return true;
+        });
+
+        await clock.tickAsync(249);
+        sinon.assert.calledOnce(connectStub);
+
+        await clock.tickAsync(1);
+        sinon.assert.calledTwice(connectStub);
+
+        await clock.tickAsync(499);
+        sinon.assert.calledTwice(connectStub);
+
+        await clock.tickAsync(1);
+        await rejection;
+        sinon.assert.calledThrice(connectStub);
+      });
+
+      for (const [name, error] of [
+        ['an invalid URL', new TypeError('Invalid URL')],
+        [
+          'a denied consent (403)',
+          new Error('Unexpected server response: 403'),
+        ],
+        [
+          'a permanent root cause under a transient wrapper',
+          new Error('WebSocket connection failed', {
+            cause: Object.assign(new Error('Permission denied'), {
+              code: 'EACCES',
+            }),
+          }),
+        ],
+        [
+          'a mixed AggregateError',
+          new AggregateError(
+            [transient(), new Error('Unexpected server response: 403')],
+            '',
+          ),
+        ],
+      ] as const) {
+        it(`does not retry ${name}`, async () => {
+          const connectStub = sinon.stub(puppeteer, 'connect').rejects(error);
+          const manager = new BrowserManager(
+            createMockServerConfig({browserUrl: 'http://127.0.0.1:9222'}),
+          );
+
+          await assert.rejects(manager.ensureBrowser());
+          sinon.assert.calledOnce(connectStub);
+        });
+      }
+
+      it('stops retrying when closed during backoff', async () => {
+        const clock = sinon.useFakeTimers({
+          toFake: ['setTimeout', 'clearTimeout'],
+        });
+        const connectStub = sinon
+          .stub(puppeteer, 'connect')
+          .rejects(transient());
+        const manager = new BrowserManager(
+          createMockServerConfig({browserUrl: 'http://127.0.0.1:9222'}),
+        );
+
+        const rejection = assert.rejects(manager.ensureBrowser());
+        await clock.tickAsync(100);
+        sinon.assert.calledOnce(connectStub);
+        assert.strictEqual(clock.countTimers(), 1);
+
+        const closePromise = manager.close();
+        await clock.tickAsync(150);
+
+        await Promise.all([rejection, closePromise]);
+        sinon.assert.calledOnce(connectStub);
+      });
+
+      it('stops retrying when abandoned during backoff', async () => {
+        const clock = sinon.useFakeTimers({
+          toFake: ['setTimeout', 'clearTimeout'],
+        });
+        const connectStub = sinon
+          .stub(puppeteer, 'connect')
+          .rejects(transient());
+        const manager = new BrowserManager(
+          createMockServerConfig({browserUrl: 'http://127.0.0.1:9222'}),
+        );
+
+        const rejection = assert.rejects(manager.ensureBrowser());
+        await clock.tickAsync(100);
+        sinon.assert.calledOnce(connectStub);
+        assert.strictEqual(clock.countTimers(), 1);
+
+        manager.abandonPendingAttempt();
+        await clock.tickAsync(150);
+
+        await rejection;
+        sinon.assert.calledOnce(connectStub);
+      });
     });
 
     it('enables WebSocket keep-alive and passes wsHeaders when connecting', async () => {
@@ -494,6 +695,57 @@ describe('browser', () => {
       const second = await manager.ensureBrowser();
       assert.strictEqual(second, pptrBrowser2);
       sinon.assert.calledTwice(launchStub);
+    });
+
+    it('keeps the log file open when a launched browser exits', async () => {
+      using dir = createTempDir('browser-log-file-');
+      const logPath = path.join(dir.path, 'browser.log');
+      const logFile = fs.createWriteStream(logPath);
+      const firstProcess = createMockChildProcess();
+      const secondProcess = createMockChildProcess();
+      const firstBrowser = createMockPuppeteerBrowser();
+      const secondBrowser = createMockPuppeteerBrowser();
+      firstBrowser.process.returns(firstProcess);
+      secondBrowser.process.returns(secondProcess);
+      sinon
+        .stub(puppeteer, 'launch')
+        .onFirstCall()
+        .resolves(firstBrowser)
+        .onSecondCall()
+        .resolves(secondBrowser);
+      const manager = new BrowserManager(
+        createMockServerConfig({headless: true, isolated: true}),
+        {logFile},
+      );
+
+      try {
+        await manager.ensureBrowser();
+        firstProcess.stdout.end('first stdout\n');
+        firstProcess.stderr.end('first stderr\n');
+        await Promise.all([
+          finished(firstProcess.stdout),
+          finished(firstProcess.stderr),
+        ]);
+        assert.strictEqual(logFile.writableEnded, false);
+
+        firstBrowser.emit('disconnected', undefined);
+        await manager.ensureBrowser();
+        secondProcess.stdout.end('second stdout\n');
+        secondProcess.stderr.end('second stderr\n');
+        await Promise.all([
+          finished(secondProcess.stdout),
+          finished(secondProcess.stderr),
+        ]);
+      } finally {
+        await manager.close();
+        logFile.end();
+        await finished(logFile);
+      }
+
+      assert.deepStrictEqual(
+        fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean).sort(),
+        ['first stderr', 'first stdout', 'second stderr', 'second stdout'],
+      );
     });
 
     it('waits for in-flight launch, closes browser, and rejects ensureBrowser() when close() is called mid-launch', async () => {
