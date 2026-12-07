@@ -13,11 +13,13 @@ copy_to_gen("lighthouse_bundle") {
 action("issue_descriptions") {
   script = "//third_party/node/node.py"
   _script = "//scripts/copy-issue-descriptions.ts"
-  _src_dir = "$root_gen_dir/third_party/devtools-frontend/front_end/models/issues_manager/descriptions"
+  _descriptions_target = "//third_party/devtools-frontend/front_end/models/issues_manager:descriptions"
+  _src_dir =
+      get_label_info(_descriptions_target, "target_gen_dir") + "/descriptions"
   _dest_dir = "$target_gen_dir/third_party/issue-descriptions"
   _stamp = "$target_gen_dir/third_party/issue-descriptions.stamp"
 
-  deps = [ "//third_party/devtools-frontend/front_end/models/issues_manager:descriptions" ]
+  deps = [ _descriptions_target ]
   inputs = [ _script ]
   outputs = [ _stamp ]
 
@@ -144,6 +146,8 @@ action("third_party_notices") {
     _script,
     "//package-lock.json",
     "//package.json",
+    "//third_party/devtools-frontend/LICENSE",
+    "//third_party/devtools-frontend/front_end/third_party/lighthouse/LICENSE",
     "third_party/LIGHTHOUSE_MCP_BUNDLE_THIRD_PARTY_NOTICES",
   ]
   deps = []
@@ -199,6 +203,7 @@ ts_library("mcp_lib") {
     "config/mcp-options.ts",
     "config/puppeteer-options.ts",
     "config/tool-options.ts",
+    "daemon/brave-devtools-cli.ts",
     "daemon/client.ts",
     "daemon/daemon.ts",
     "daemon/types.ts",
@@ -260,11 +265,13 @@ ts_library("mcp_lib") {
     "tools/webauthn.ts",
     "tools/webmcp.ts",
     "types.ts",
+    "utils/IdleTimer.ts",
     "utils/TaskRunner.ts",
     "utils/WaitForHelper.ts",
     "utils/bytes.ts",
     "utils/check-for-updates.ts",
     "utils/disclaimers.ts",
+    "utils/duration.ts",
     "utils/errorHandling.ts",
     "utils/files.ts",
     "utils/id.ts",
@@ -275,6 +282,7 @@ ts_library("mcp_lib") {
     "utils/pagination.ts",
     "utils/polyfill.ts",
     "utils/raceWithSignal.ts",
+    "utils/raceWithTimeout.ts",
     "utils/resourceType.ts",
     "utils/text.ts",
     "utils/timeout.ts",

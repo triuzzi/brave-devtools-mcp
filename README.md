@@ -206,6 +206,7 @@ The package includes [skills](./skills) that teach your agent how to use Brave D
 A plugin installs the MCP server and all skills, including the CLI skill:
 
 - **Claude Code:** Run `/plugin marketplace add triuzzi/brave-devtools-mcp`, then `/plugin install brave-devtools-mcp@brave-devtools-plugins`.
+- **Codex:** Run `codex plugin marketplace add triuzzi/brave-devtools-mcp`, then `codex plugin add brave-devtools-mcp@brave-devtools-plugins`.
 - **Copilot / VS Code:** Run **Chat: Install Plugin From Source** and enter `triuzzi/brave-devtools-mcp`.
 - **Gemini CLI:** Run `gemini extensions install --auto-update https://github.com/triuzzi/brave-devtools-mcp`.
 

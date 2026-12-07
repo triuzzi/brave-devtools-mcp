@@ -50,14 +50,14 @@ deleted before a release can go out.
 
 ### How to update the Lighthouse dependency
 
-- Update the Lighthouse version in package.json and run `npm install`. The npm version is currently used for types.
-- Check out the corresponding Lighthouse repository revision to a sibling directory (`../lighthouse`).
-- Run `npm run update-lighthouse` (Note that Lighthouse requires yarn).
-- Commit the bundle. If new dependencies are added via the bundle, update `tests/third_party_notices.test.ts`.
+- Check out the corresponding Lighthouse repository revision to `../lighthouse` relative to this repository.
+- Run `npm run update-lighthouse` (Note: Lighthouse requires `yarn`) to rebuild `src/third_party/lighthouse-devtools-mcp-bundle.js` and `src/third_party/LIGHTHOUSE_MCP_BUNDLE_THIRD_PARTY_NOTICES`.
+- Update `src/third_party/lighthouse-devtools-mcp-bundle.d.ts` if any vendored Lighthouse types changed (the `lighthouse` npm package is no longer in `package.json`).
+- Commit the updated bundle and notices. If new dependencies are added via the bundle, update the snapshot with `npm run test:update-snapshots -- tests/third_party_notices.test.ts`.
 
 ## Installation
 
-Check that you are using node version specified in .nvmrc, then run following commands:
+Clone the repository and run the setup script, which installs the dependencies, the DevTools frontend submodule and its gclient dependencies, then build it:
 
 ```sh
 git clone https://github.com/triuzzi/brave-devtools-mcp.git
@@ -65,6 +65,8 @@ cd brave-devtools-mcp
 npm run sync
 npm run build
 ```
+
+Run commands below from the repository root (make sure you are using the Node version specified in `.nvmrc`).
 
 ### Testing with @modelcontextprotocol/inspector
 

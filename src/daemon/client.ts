@@ -26,6 +26,9 @@ import type {
 } from './types.js';
 import {
   DAEMON_SCRIPT_PATH,
+  IS_WINDOWS,
+  assertSecureRuntimeDir,
+  assertSecureSocketPath,
   getDaemonPid,
   getSocketPath,
   getPidFilePath,
@@ -45,11 +48,16 @@ function delay(ms: number): Promise<void> {
 async function waitFor(
   check: () => boolean,
   timeoutMessage: string,
+  getStartupError?: () => Error | undefined,
 ): Promise<void> {
   const deadline = Date.now() + FILE_TIMEOUT;
   while (Date.now() < deadline) {
     if (check()) {
       return;
+    }
+    const startupError = getStartupError?.();
+    if (startupError) {
+      throw startupError;
     }
     const timeLeft = deadline - Date.now();
     if (timeLeft > 0) {
@@ -67,20 +75,30 @@ async function waitFor(
 /**
  * Waits for a file to be created and populated.
  */
-async function waitForFile(filePath: string): Promise<void> {
-  await waitFor(() => {
-    if (!fs.existsSync(filePath)) {
-      return false;
-    }
-    try {
-      return fs.statSync(filePath).size > 0;
-    } catch {
-      return false;
-    }
-  }, `Timeout: file ${filePath} not found within ${FILE_TIMEOUT}ms`);
+async function waitForFile(
+  filePath: string,
+  getStartupError?: () => Error | undefined,
+): Promise<void> {
+  await waitFor(
+    () => {
+      if (!fs.existsSync(filePath)) {
+        return false;
+      }
+      try {
+        return fs.statSync(filePath).size > 0;
+      } catch {
+        return false;
+      }
+    },
+    `Timeout: file ${filePath} not found within ${FILE_TIMEOUT}ms`,
+    getStartupError,
+  );
 }
 
-async function waitForDaemonReady(sessionId: string): Promise<void> {
+async function waitForDaemonReady(
+  sessionId: string,
+  getStartupError?: () => Error | undefined,
+): Promise<void> {
   const deadline = Date.now() + FILE_TIMEOUT;
   let lastError: unknown;
 
@@ -97,6 +115,13 @@ async function waitForDaemonReady(sessionId: string): Promise<void> {
       lastError = new Error(String(response.error));
     } catch (error) {
       lastError = error;
+    }
+    // When two callers start the same session, the second daemon exits
+    // because the first one is running, and the caller should wait for that
+    // one to become ready.
+    const startupError = getStartupError?.();
+    if (startupError && !isDaemonRunning(sessionId)) {
+      throw startupError;
     }
 
     const timeLeft = deadline - Date.now();
@@ -124,16 +149,11 @@ export async function startDaemon(
   const pidFilePath = getPidFilePath(sessionId);
 
   if (fs.existsSync(pidFilePath)) {
-    if (process.platform !== 'win32') {
-      const pidDir = path.dirname(pidFilePath);
-      if (
-        fs.lstatSync(pidDir).isSymbolicLink() ||
-        fs.lstatSync(pidFilePath).isSymbolicLink()
-      ) {
-        throw new Error(
-          `Refusing to remove daemon PID file through a symbolic link: ${pidFilePath}`,
-        );
-      }
+    assertSecureRuntimeDir(path.dirname(pidFilePath));
+    if (!IS_WINDOWS && fs.lstatSync(pidFilePath).isSymbolicLink()) {
+      throw new Error(
+        `Refusing to remove daemon PID file through a symbolic link: ${pidFilePath}`,
+      );
     }
     fs.unlinkSync(pidFilePath);
   }
@@ -148,29 +168,25 @@ export async function startDaemon(
   });
   child.unref();
 
-  await waitForFile(pidFilePath);
-  await waitForDaemonReady(sessionId);
+  // The daemon's stdio is ignored, so a daemon that fails during startup (for
+  // example, a socket path it cannot bind) would otherwise only surface as a
+  // timeout waiting for a PID file it has already removed.
+  let startupError: Error | undefined;
+  const onExit = (code: number | null, signal: NodeJS.Signals | null): void => {
+    startupError = new Error(
+      `Daemon exited (${signal ? `signal ${signal}` : `exit code ${code}`}) before it was ready.`,
+    );
+  };
+  child.once('exit', onExit);
+  try {
+    await waitForFile(pidFilePath, () => startupError);
+    await waitForDaemonReady(sessionId, () => startupError);
+  } finally {
+    child.off('exit', onExit);
+  }
 }
 
 const SEND_COMMAND_TIMEOUT = 60_000; // ms
-const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
-// Allow browser connection (up to TOOL_CALL_TIMEOUT_MS) and response construction.
-const RESPONSE_GRACE_MS = 60_000;
-
-function getCommandResponseTimeout(command: DaemonMessage): number {
-  if (command.method !== 'invoke_tool') {
-    return SEND_COMMAND_TIMEOUT;
-  }
-  const toolTimeout = command.args?.timeout;
-  if (
-    typeof toolTimeout !== 'number' ||
-    !Number.isFinite(toolTimeout) ||
-    toolTimeout <= 0
-  ) {
-    return SEND_COMMAND_TIMEOUT;
-  }
-  return Math.min(toolTimeout + RESPONSE_GRACE_MS, MAX_TIMER_DELAY_MS);
-}
 
 /**
  * `sendCommand` opens a socket connection sends a single command and disconnects.
@@ -178,7 +194,7 @@ function getCommandResponseTimeout(command: DaemonMessage): number {
 export async function sendCommand(
   command: DaemonMessage,
   sessionId: string,
-  timeout: number = getCommandResponseTimeout(command),
+  timeout: number = SEND_COMMAND_TIMEOUT,
 ): Promise<DaemonResponse> {
   // Before connecting and sending, verify the daemon is still alive.
   if (!isDaemonRunning(sessionId)) {
@@ -186,6 +202,7 @@ export async function sendCommand(
   }
 
   const socketPath = getSocketPath(sessionId);
+  assertSecureSocketPath(socketPath);
 
   const socket = net.createConnection({
     path: socketPath,
@@ -194,7 +211,15 @@ export async function sendCommand(
   return await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       socket.destroy();
-      reject(new Error('Timeout waiting for daemon response'));
+      const hint =
+        command.method === 'invoke_tool'
+          ? '. Increase --rpc-timeout to wait longer.'
+          : '';
+      reject(
+        new Error(
+          `Timeout waiting for daemon response after ${timeout / 1_000}s${hint}`,
+        ),
+      );
     }, timeout);
 
     const transport = new PipeTransport(socket, socket, puppeteerLogger);
@@ -217,6 +242,22 @@ export async function sendCommand(
     logger?.('Sending message', command);
     transport.send(JSON.stringify(command));
   });
+}
+
+function removePidFileSafely(pidFilePath: string): void {
+  try {
+    assertSecureRuntimeDir(path.dirname(pidFilePath));
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return;
+    }
+    throw error;
+  }
+  try {
+    fs.unlinkSync(pidFilePath);
+  } catch {
+    // Ignore if file already removed.
+  }
 }
 
 export async function stopDaemon(sessionId: string): Promise<void> {
@@ -246,7 +287,6 @@ export async function stopDaemon(sessionId: string): Promise<void> {
       () => !isDaemonRunning(sessionId),
       `Timeout: daemon (pid ${pid}) did not exit within ${FILE_TIMEOUT}ms`,
     );
-    fs.rmSync(pidFilePath, {force: true});
   } catch (error) {
     if (pid) {
       try {
@@ -264,15 +304,14 @@ export async function stopDaemon(sessionId: string): Promise<void> {
         }
       }
     }
-    try {
-      fs.unlinkSync(pidFilePath);
-    } catch {
-      // Ignore if file already removed.
-    }
+    removePidFileSafely(pidFilePath);
     if (isDaemonRunning(sessionId)) {
       throw error;
     }
+    return;
   }
+
+  removePidFileSafely(pidFilePath);
 }
 
 export async function verifyDaemonVersion(

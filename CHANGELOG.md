@@ -1,5 +1,188 @@
 # Changelog
 
+## [1.15.0](https://github.com/triuzzi/brave-devtools-mcp/compare/v1.13.0...v1.15.0) (2026-12-07)
+
+### Upstream sync
+
+* sync with Chrome DevTools MCP 1.15.0 plus the 21 commits that landed on upstream `main` after
+  that release: element-scoped accessibility snapshots, dedicated navigation events that tell a
+  same-document navigation from a page load, `--rpc-timeout` for the CLI so a tool `--timeout`
+  no longer extends the CLI wait, and a daemon that starts lazily and stops after `--idleTimeout`
+* `evaluate_script` settles a cancelled call and accepts a blank prompt response, extensions
+  report their timeouts honestly, and `get_devtools_comments` takes `includeTransmitted`
+* the test runner is now `tests/run-tests.ts`: it loads a GN-generated `tests.txt` manifest,
+  supports `--repeat`, `--retries`, globs, `--isolated-script-test-filter` and GTEST sharding,
+  and reports to `resultsink`
+* the browser retries only transient connection failures, console grouping keeps messages that
+  log different objects apart, the heap snapshot sort order survives pagination,
+  `TaskRunner.pause()` waits for every running queue, and telemetry records a tool call that
+  returned `isError` as a failure
+* new agent-plugin manifests: the `agents` plugin marketplace and Codex; `--sessionId` is
+  documented, and `--help` prints the binary name or `npx brave-mcp` for a local `node_modules`
+  install
+
+### Brave
+
+* the fork keeps its standalone build: the DevTools frontend stays the
+  `third_party/devtools-frontend` submodule, pinned at `02983a6`, `BUILD.gn` keeps the `//src`,
+  `//tests` and `//third_party/devtools-frontend` labels, and `scripts/ninja.ts` builds into
+  `out/Default/gen`. Upstream's move to a `for_agents/` directory inside a devtools-frontend
+  checkout (`autoninja`, the Copybara mirror, `scripts/setup-devtools-frontend.ts`) is not
+  adopted
+* the test runner is upstream's `tests/run-tests.ts`, wired to `out/Default/gen/tests`, the
+  submodule's `test/conductor` and the `BRAVE_DEVTOOLS_MCP_*` environment variables;
+  `scripts/test.js` is gone
+* branding: the Codex and `agents` plugin manifests, the new `src/daemon/brave-devtools-cli.ts`,
+  the CLI name in `docs/cli.md`, and `ConfigParser`'s local-install prefix all match `brave-mcp`
+* the DevTools comments unsupported message names a Brave build on Chromium 159 and
+  `--channel=nightly`
+* `docs/advanced-usage.md` does not carry upstream's Chrome Built-in AI recipe, which describes
+  Chrome-only APIs and the `--chrome-arg` flag
+
+## [1.15.0](https://github.com/ChromeDevTools/chrome-devtools-mcp/compare/chrome-devtools-mcp-v1.14.0...chrome-devtools-mcp-v1.15.0) (2026-12-02)
+
+
+### 🎉 Features
+
+* add agents plugin marketplace ([#3534](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3534)) ([aa8b35d](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/aa8b35dded1be4401ce56c28a7ee451035579a71))
+* add Codex plugin manifest ([#3588](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3588)) ([ad15052](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/ad15052e3bbaf61dd15f6fad5bac220c8c88615e))
+* **cli:** document --sessionId and add CHROME_DEVTOOLS_SESSION_ID ([#3562](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3562)) ([bd1bbbb](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/bd1bbbbd8920ac5eb01679de80d5b6856265250a))
+* **cli:** stop the CLI daemon after --idleTimeout ([#3620](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3620)) ([d0d47a3](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/d0d47a38637b4caa5d8722f36b5b2fe48f2c3cd2)), closes [#3427](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3427)
+* close or disconnect idle browser after --idleTimeout ([#3619](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3619)) ([cd426c2](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/cd426c2c63d5e0ae8ddd30e2eafba886cdd24e33)), closes [#3427](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3427)
+* **comments:** add includeTransmitted to get_devtools_comments ([#3644](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3644)) ([81dc479](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/81dc4792e6db5f256dd748a69ee56a58857f5f4d))
+* limit node IDs in duplicate string summaries ([#3546](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3546)) ([5b17907](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/5b17907f1fd0786fce52b937d38bc331e56feed1))
+* **tests:** generate and load GN tests.txt manifest in test runner ([#3677](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3677)) ([ced63d4](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/ced63d4cbe2965313f3cafec367948ab97c9954b))
+* **tests:** match CLI paths and globs against tests.txt manifest ([#3681](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3681)) ([81e89f6](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/81e89f61e7fa426fbab4c5316269bda5d05175fc))
+* **tests:** support --isolated-script-test-filter in test runner ([#3679](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3679)) ([8c6dcf8](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/8c6dcf8a8c0de1ce33e7314091552fe6196ab02c))
+* **tests:** support GTEST_SHARD_INDEX and GTEST_TOTAL_SHARDS in test runner ([#3678](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3678)) ([60ccf0b](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/60ccf0b0e19e78cc3ac50fed708f89c28518ea5d))
+
+
+### 🛠️ Fixes
+
+* avoid partial percent escapes when truncating URLs ([#3630](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3630)) ([63a02cd](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/63a02cdd93d89aa55017a54b44b20b7db2707f4f))
+* **browser:** retry only transient connection failures in connect ([#3557](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3557)) ([c4d369d](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/c4d369db03349b07b71d08b162f6475c9aafc865))
+* **cli:** exit non-zero when an MCP tool returns isError ([#3661](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3661)) ([a8b60be](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/a8b60be724d95f842e3ccfb199d6a746f7db156e))
+* **cli:** harden literal arg shielding for non-tool and unknown commands ([#3625](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3625)) ([3c40359](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/3c403591a7011c1371c6f584a1d1c213a75c4746))
+* **cli:** redact sensitive daemon startup args in status output ([#3623](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3623)) ([41a236c](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/41a236c3b0933698c6994df96a1ba44c494dfb7e))
+* **cli:** reject empty --workspace or --filesystem-root on start ([#3624](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3624)) ([c0ec9fe](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/c0ec9fe34b127b2bf5748e3d66cfb1617a28bbcd))
+* **cli:** report a daemon that exits during startup instead of timing out ([#3381](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3381)) ([2471010](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/24710109a7995c9cca08b777db7f5af118270326)), closes [#3378](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3378)
+* **comments:** tell agents to stop when DevTools comments are unsupported ([#3616](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3616)) ([d8d8e58](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/d8d8e583c60d34826f9c1c734ebcc5fcbb80032b))
+* **console:** dispose the arguments of dropped console messages ([#3409](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3409)) ([691244a](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/691244aacc724588d7cee534c2f29add2f2a9acb))
+* **console:** do not group consecutive messages that log different objects ([#3642](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3642)) ([aacf611](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/aacf611faf0d329f3c49e4a1f9828864a5c13752))
+* **daemon:** check Windows named pipe before spawning PowerShell for PID verification ([#3647](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3647)) ([609c0dd](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/609c0dd831b46dd233d1ef6dd8208b3b97078210))
+* **daemon:** validate runtime directory, PID file, and socket on CLI client ([#3637](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3637)) ([c085bb3](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/c085bb3f202f9e9bdcd3f756668907b6363d8c82))
+* distinguish same-document navigations from page loads ([#3410](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3410)) ([2732e75](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/2732e755c7d3c8feb60350914c4455a8e5624b85))
+* ignore targets with a subtype (such as prerender targets) ([#3675](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3675)) ([b6f545f](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/b6f545f72fb9e3dcbb4ac2bf2c119d2351a17ac4))
+* match preflight and prefetch network mocks ([#3608](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3608)) ([7fcebb2](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/7fcebb2b0392bb623ee50383a8e1ef680975b4aa)), closes [#3601](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3601)
+* **memory:** preserve heap snapshot sortBy order in responses ([#3612](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3612)) ([a613851](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/a613851e2d442eab48b7fa877fb670e1a438abb9))
+* **skills:** check viewport intersection in the LCP image audit ([#3632](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3632)) ([0063b7c](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/0063b7c71c1175b0e66befa28ce5c19438f673ff))
+* **skills:** use native label associations in the accessibility check ([#3617](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3617)) ([8c43179](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/8c43179464d368a6a3c7f8ce2ee024e1e736b795))
+* **skills:** watch for DevTools comments by default in inspect-in-devtools ([#3638](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3638)) ([78f6a5b](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/78f6a5b7ce2c46bd72208245e7eb7a26759cfdf5))
+* **telemetry:** handle asynchronous stdin errors in WatchdogClient ([#3651](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3651)) ([b4a7e6b](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/b4a7e6b4986e5820532a423dbc5dd14f363a1612))
+* **telemetry:** log tool invocation success as false when response has an error ([#3674](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3674)) ([4025927](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/4025927176126634c454e2bce64f703ba0afd357))
+* use `npx chrome-devtools-mcp` in --help for local node_modules ([#3672](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3672)) ([a72f527](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/a72f5275f685c64505b95a5ede4da239b8f11210))
+* use binary name in --help when not invoked via npx ([#3628](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3628)) ([94f7f1a](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/94f7f1a899f07923533915a74a5f770f92deb3dc))
+* wait for all running queues in TaskRunner.pause() ([#3650](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3650)) ([6270b82](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/6270b822ef7e2f7c2097c27a868818df98fd7e2c))
+
+
+### 📄 Documentation
+
+* document how to test Chrome Built-in AI ([#3636](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3636)) ([9a83b1b](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/9a83b1b36a96075c8fa86f7637f5b338bc629c0c))
+* **skill:** split chrome-devtools-cli SKILL.md into core and references ([#3660](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3660)) ([8760ae0](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/8760ae04211ee3128506dde3dc5b27fc8f97d21b))
+
+
+### ⚡ Performance
+
+* load issue descriptions on the first tool call ([#3573](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3573)) ([979e8a4](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/979e8a48a36022f3a4f136dff297d9729419183f))
+
+
+### 🏗️ Refactor
+
+* **tests:** remove manual .only() pre-scan in run-tests.ts ([#3683](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3683)) ([efedc27](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/efedc27fde0dd929a5726cd19f5d0589cd3c46bc))
+* **tests:** wrap run-tests.ts entrypoint in main() guarded by import.meta.main ([#3676](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3676)) ([fd87660](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/fd87660b3a61985824c5fc0a7e13b4fdd7cd2636))
+
+## [1.14.0](https://github.com/ChromeDevTools/chrome-devtools-mcp/compare/chrome-devtools-mcp-v1.13.0...chrome-devtools-mcp-v1.14.0) (2026-11-24)
+
+
+### 🎉 Features
+
+* add --backgroundNewPages to keep new_page tabs in the background ([#3539](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3539)) ([7a39d6d](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/7a39d6d429e6a67dab0a917b7ba2dd32d0b3255f))
+* add abort and allow-origin network mocks ([#3421](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3421)) ([eb4b53d](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/eb4b53d1621b906c1c2a323d3460f0f988d169db))
+* add inspect-in-devtools skill and claude plugin command ([#2696](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/2696)) ([aa977a6](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/aa977a607be8a331ae5109f0b2875b5789b0b8c8))
+* add network requests from service workers ([#3554](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3554)) ([11162da](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/11162daab549238790bc75b303a9fe82d58b7f56))
+* add service workers to get_console_message ([#3537](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3537)) ([2e247a4](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/2e247a4244d968bbe806c036b46aec5522a382e3))
+* include computed styles in get_css_styles ([#3538](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3538)) ([cf98d8b](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/cf98d8b88d74bfaa684412625fc89b58626919a5))
+* list errors a page raises while a tool runs ([#3431](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3431)) ([d5d30bd](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/d5d30bd03956d645f9e0cd8d6bbbb15ff4710e13))
+* resolve CSS custom variable values inline in `get_css_styles` ([#3481](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3481)) ([8ba2ac9](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/8ba2ac945ebaf1adb92208c29f3a30e73a920956))
+* support transparent screenshots ([#3457](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3457)) ([045fb8c](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/045fb8c37d38a3c12d7c11475357f9ee90c60698))
+* **telemetry:** send startup events directly from the server process ([#3511](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3511)) ([b14eb81](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/b14eb81ea385418e8c893a96864ad13738f54ee8))
+
+
+### 🛠️ Fixes
+
+* accept POSIX root URIs from WSL2 clients on a Windows server ([#3380](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3380)) ([4b9acc9](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/4b9acc9961a081f462d6a30040b8af729b1d7dc3))
+* align root plugin.json name with marketplace entry ([#3474](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3474)) ([1424980](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/142498080a6128a0b6389e9b33811182e6e050a6))
+* **cli:** enable off by default categories in CLI except PWA ([#3595](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3595)) ([0ff265d](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/0ff265d61e3bf5e75142abae7c352282677b5e28))
+* **cli:** handle array of strings correctly ([#3593](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3593)) ([d197b28](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/d197b28122f1bbd5ae8d13d904e8a08dba020c22))
+* **cli:** match yargs-parser when detecting negative numbers ([#3548](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3548)) ([eb9b030](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/eb9b030280e028df0b33a1d8721349002b3cf18f))
+* **cli:** pass option values starting with `-` through to tools ([#3501](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3501)) ([ec0abfc](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/ec0abfc80568b9585299d739debb8869fabd710f))
+* **cli:** preserve daemon PID when SIGKILL fails ([#3485](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3485)) ([0788697](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/0788697f2c34403e539a5cdcf82aa778b3068785))
+* **cli:** reuse live daemons after EPERM ([#3452](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3452)) ([1417f93](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/1417f93ee3f83b87270c910b0c0337de475f6f17))
+* **cli:** strip terminal escape sequences from tool output and errors ([#3536](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3536)) ([ec2fb15](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/ec2fb153506247c3ac0aa42406aeebf457fd5c33))
+* **config:** reject --browserUrl values without an http(s) scheme ([#3437](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3437)) ([e40cef6](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/e40cef696610c5ce346099037fc2560bec704e27))
+* **config:** reject --viewport values with more than two parts ([#3577](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3577)) ([ab911a6](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/ab911a6dd71ed4960c1c679f831c7b5607bc5505))
+* **console:** keep stack traces of messages from earlier navigations ([#3397](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3397)) ([e8798d6](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/e8798d6ca6c4639da7e7aae0291ebb939813f833))
+* **console:** resolve Error arguments on the session of their handle ([#3408](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3408)) ([4c6c767](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/4c6c767ddb4332f6334980fec57ebf3ea502ffb8))
+* dedicated worker can now build a stack trace ([#3572](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3572)) ([9762165](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/976216507ae16c88ae6268cc140ea6ac637ad1cf)), closes [#2962](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/2962)
+* do not queue unknown page ids ([#3599](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3599)) ([4dc8cbc](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/4dc8cbcce4c255ccc51262e3b4c2ab9fbc4c25b8))
+* **emulation:** reject non-string extraHttpHeaders values ([#3484](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3484)) ([64d4726](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/64d4726f1eec3dde9900edae2cdf652367946b9e))
+* explain DevToolsActivePort permission errors during autoConnect ([#3487](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3487)) ([0e49c59](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/0e49c59def88a9ec48651fc62bfd51291d1f2119))
+* **extensions:** preserve list_extensions fields in JSON output ([#3592](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3592)) ([02b146b](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/02b146bb562e6d2c454af12e70a2ef7ae2422db1))
+* **input:** allow multi-file upload_file through chooser-opening elements ([#3436](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3436)) ([ef680a3](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/ef680a367224d7374f207d95a1d57abd280c81b4))
+* **input:** return when click_at, type_text, drag or press_key opens a dialog ([#3576](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3576)) ([7bcb86d](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/7bcb86d3867314bac31870593659075d1f1b9d32))
+* keep temp files under the temp dir ([#3372](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3372)) ([d666acf](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/d666acf7136b84a127f74b892dce055caa904f0e))
+* remove commands from claude plugin ([#3469](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3469)) ([e2f08b4](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/e2f08b4f611b18f7e62e2075f1e1ef0df1146583))
+* respect tool timeouts in CLI daemon responses ([#3443](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3443)) ([86a1c23](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/86a1c239cb5a7f2cb1b06d6c4dec8c4fe457478b))
+* **snapshot:** keep extra element UIDs reusable ([#3493](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3493)) ([4559cd5](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/4559cd54992c447a735df3be651840d21754831b))
+* treat local host name and interface addresses as local browser endpoints ([#3463](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3463)) ([cf587b4](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/cf587b480a000e918ee00547a02fd7b6563168a3))
+* use exception events instead of Runtime.exceptionThrown ([#3553](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3553)) ([437f394](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/437f394edcb0708d60637bcd326c59b4351f35ef))
+* validate heap snapshot className regex ([#3030](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3030)) ([343e6b1](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/343e6b1e82a80221d1e17ed9d46b174da7563075))
+* validate install_pwa and launch_pwa URLs against navigation policy ([#3464](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3464)) ([057a6aa](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/057a6aaa93aa4528a2628f617a0b631d1c9e9988))
+* wait for parsed scripts before reporting an unknown logpoint URL ([#3461](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3461)) ([404f331](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/404f3310b15de15501fb7c9a5b455062af545771))
+
+
+### 📄 Documentation
+
+* clarify that Chrome may clamp resize_page dimensions ([#3583](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3583)) ([b5a41e0](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/b5a41e0d4baf1fba9ec126610e75e9c92f37257e)), closes [#2998](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/2998)
+* explain the light and browser third-party bundles in AGENTS.md ([#3529](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3529)) ([835c09a](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/835c09a587c13edaa3590be58e5ee26dff571388))
+* fix typos in comments, tests and skill docs ([#3489](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3489)) ([f312b72](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/f312b725e61c619b891139a845ab3793e5a2ee6c))
+
+
+### ⚡ Performance
+
+* **telemetry:** start the watchdog process on the first event that needs it ([#3513](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3513)) ([a4c550d](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/a4c550d6cde9d459ddd137df5e4ecf109a45f4fc))
+
+
+### 🏗️ Refactor
+
+* **build:** split Puppeteer and DevTools into a separate bundle ([#3510](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3510)) ([1067857](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/106785763fe352149a7e6107c5e57dd41c273a03))
+* **config:** import ConfigWatcher without the browser bundle ([#3520](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3520)) ([24dba69](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/24dba695a5aba304d13d5610fec9113ac3e96d0e))
+* create BrowserManager without the browser bundle ([#3563](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3563)) ([e8763f9](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/e8763f9ab3948a431f79d69036994e5e1d643a45))
+* **formatters:** rename MAX_NAME_LENGTH to HEAP_SNAPSHOT_MAX_NAME_LENGTH ([#3591](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3591)) ([92250bc](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/92250bc312c5aaa14c60bdcc4edb8593a5b4c783))
+* load DevTools in HeapSnapshotManager on first use ([#3564](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3564)) ([d8035c6](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/d8035c650703a6cf3be346d75dafb7f78d300bf1))
+* load McpResponse when ToolHandler builds a response ([#3565](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3565)) ([e4669b3](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/e4669b38b1d05209ed3bd7b4c10dfe5657817f32))
+* **telemetry:** extract sending to Clearcut into sendToClearcut() ([#3509](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3509)) ([7354c59](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/7354c59a8567c6005e6de33f5fe971cf85904fdc))
+* **telemetry:** generate the session id in ClearcutLogger ([#3516](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3516)) ([ea19ce7](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/ea19ce7b81c929a7fd976229deac456841c154a8))
+* **telemetry:** import flagUtils without the browser bundle ([#3518](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3518)) ([ab046de](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/ab046dea6557f565c951395d6f77bc2fdeb1fc69))
+* **third_party:** re-export Mutex from the light bundle ([#3566](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3566)) ([48466c4](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/48466c4289edb2b36f4cb10695ee9d44f034270c))
+* **tools:** import emulation without the browser bundle ([#3521](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3521)) ([c5d5d7f](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/c5d5d7fac4e7730b18358f0c927f86015e31e225))
+* **tools:** import input without the browser bundle ([#3522](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3522)) ([bdecb63](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/bdecb63549a0b1a6d073fdf69ecc264bf46adda9))
+* **tools:** import logpoints without the browser bundle ([#3525](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3525)) ([71098b0](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/71098b02b84a1bcd6315d0cc32996ed6eb6ca757))
+* **tools:** import memory without the browser bundle ([#3526](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3526)) ([ebb27f9](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/ebb27f9fafa1053ae5797ab98dc7477519af9041))
+* **tools:** import performance without the browser bundle ([#3524](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3524)) ([ba76587](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/ba7658745e4edd230fdac6e2b74990fe81214389))
+* **tools:** import snapshot without the browser bundle ([#3523](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3523)) ([110d7f3](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/110d7f3e98ce6259c716bed0df3d24466e267bd6))
+* **utils:** import text utilities without the browser bundle ([#3519](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/3519)) ([8029df8](https://github.com/ChromeDevTools/chrome-devtools-mcp/commit/8029df8209f14a3bc642cd5f27edbbe43fca4256))
+
 ## [1.13.0](https://github.com/triuzzi/brave-devtools-mcp/compare/v1.12.0...v1.13.0) (2026-11-24)
 
 ### Upstream sync

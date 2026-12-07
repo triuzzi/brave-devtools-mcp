@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import("//third_party/devtools-frontend/scripts/build/ninja/script_test.gni")
-import(
-    "//third_party/devtools-frontend/scripts/build/typescript/typescript.gni")
+import("//third_party/devtools-frontend/scripts/build/typescript/typescript.gni")
 
 ts_library("tests") {
   testonly = true
@@ -26,9 +25,7 @@ ts_library("tests") {
     "SlimMcpResponse.test.ts",
     "TextSnapshot.test.ts",
     "ToolHandler.test.ts",
-    "browser-discovery.test.ts",
     "browser.test.ts",
-    "cdp-readiness.test.ts",
     "cli-imports.test.ts",
     "cli.test.ts",
     "collectors/PageCollector.test.ts",
@@ -37,6 +34,8 @@ ts_library("tests") {
     "config/ConfigWatcher.test.ts",
     "config/ServerConfig.test.ts",
     "config/mcp-options.test.ts",
+    "daemon/brave-devtools-cli.test.ts",
+    "daemon/cli-mocks.ts",
     "daemon/client.test.ts",
     "daemon/symlink.test.ts",
     "daemon/utils.test.ts",
@@ -46,9 +45,11 @@ ts_library("tests") {
     "e2e/brave-devtools-disabled-tools.test.ts",
     "e2e/brave-devtools-disclaimers.test.ts",
     "e2e/brave-devtools-hyphen-positionals.test.ts",
+    "e2e/brave-devtools-idle-timeout.test.ts",
     "e2e/brave-devtools-performance.test.ts",
     "e2e/brave-devtools-start-stop.test.ts",
     "e2e/brave-devtools-status.test.ts",
+    "e2e/lazy-startup.test.ts",
     "e2e/telemetry.test.ts",
     "formatters/CommentFormatter.test.ts",
     "formatters/ConsoleFormatter.test.ts",
@@ -66,7 +67,11 @@ ts_library("tests") {
     "network_blocking.test.ts",
     "network_overrides.test.ts",
     "processors/HeapSnapshotManager.test.ts",
+    "resultsink-reporter.test.ts",
+    "resultsink-reporter.ts",
     "roots.test.ts",
+    "run-tests.test.ts",
+    "run-tests.ts",
     "server.ts",
     "setup.ts",
     "setupDevTools.ts",
@@ -108,10 +113,12 @@ ts_library("tests") {
     "trace-processing/fixtures/load.ts",
     "trace-processing/parse.test.ts",
     "utils.ts",
+    "utils/IdleTimer.test.ts",
     "utils/TaskRunner.test.ts",
     "utils/WaitForHelper.test.ts",
     "utils/bytes.test.ts",
     "utils/check-for-updates.test.ts",
+    "utils/duration.test.ts",
     "utils/errorHandling.test.ts",
     "utils/files.test.ts",
     "utils/id.test.ts",
@@ -120,6 +127,7 @@ ts_library("tests") {
     "utils/network.test.ts",
     "utils/pagination.test.ts",
     "utils/raceWithSignal.test.ts",
+    "utils/raceWithTimeout.test.ts",
     "utils/resourceType.test.ts",
     "utils/text.test.ts",
     "utils/timeout.test.ts",
@@ -127,24 +135,32 @@ ts_library("tests") {
   ]
 
   ts_deps = [
+    "//third_party/devtools-frontend/test/conductor:core",
     "//src:bin",
     "//src:mcp_lib",
     "//src:third_party",
   ]
 }
 
-node_script_test("run_brave_devtools_mcp_tests") {
-  script = "//scripts/test.js"
-  args = [
-    "--build-dir",
-    "@WrappedPath(.)",
-  ]
+generated_file("test_inputs") {
+  testonly = true
+  outputs = [ "$target_gen_dir/tests.txt" ]
+  data = outputs
+  data_keys = [ "tests" ]
+  rebase = target_gen_dir
+
+  deps = [ ":tests" ]
+}
+
+node_script_test("brave_devtools_mcp_tests") {
+  script = "$target_gen_dir/run-tests.js"
   data = [
     "//node_modules/",
     "//package.json",
-    "//tests/",
+    "./",
   ]
   data_deps = [
+    ":test_inputs",
     ":tests",
     "//:devtools_deps",
     "//src:all",

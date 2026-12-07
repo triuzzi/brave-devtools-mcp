@@ -58,6 +58,24 @@ describe('WaitForHelper', () => {
     assert.strictEqual(clock.countTimers(), 0);
   });
 
+  it('accepts a prompt with an empty response', async () => {
+    const pptrPage = createMockPuppeteerPage();
+    pptrPage.url.returns('https://example.com');
+    pptrPage.waitForNavigation.returns(Promise.withResolvers<null>().promise);
+    const dialog = createMockDialog({type: 'prompt'});
+    const helper = new WaitForHelper(pptrPage, 1, 1);
+
+    const result = await helper.waitForEventsAfterAction(
+      async () => {
+        pptrPage.emit('dialog', dialog);
+      },
+      {handleDialog: '', expectNavigationIn: 0},
+    );
+
+    sinon.assert.calledOnceWithExactly(dialog.accept, '');
+    assert.strictEqual(result.dialogHandled, true);
+  });
+
   it('does not stall when an action opens a dialog without handleDialog', async () => {
     await withMcpContext(async (response, context) => {
       const mcpPage = context.getSelectedMcpPage();
@@ -174,7 +192,7 @@ describe('WaitForHelper', () => {
     });
   });
 
-  it('awaits navigation when preceded by same-document navigation', async () => {
+  it('awaits a new document when preceded by same-document navigation', async () => {
     await withMcpContext(async (response, context) => {
       server.addHtmlRoute('/nav-start', html`<main>start</main>`);
       server.addHtmlRoute('/nav-target-2', html`<main>navigated 2</main>`);
@@ -194,6 +212,7 @@ describe('WaitForHelper', () => {
       );
 
       assert.strictEqual(result.navigatedToUrl, targetUrl);
+      assert.strictEqual(result.sameDocument, false);
     });
   });
 
@@ -214,10 +233,32 @@ describe('WaitForHelper', () => {
       );
 
       assert.strictEqual(result.navigatedToUrl, url);
+      assert.strictEqual(result.sameDocument, false);
     });
   });
 
-  it('captures navigatedToUrl for same-document navigation alone', async () => {
+  it('treats a history navigation back to another document as a new document', async () => {
+    await withMcpContext(async (response, context) => {
+      server.addHtmlRoute('/nav-back-start', html`<main>start</main>`);
+      server.addHtmlRoute('/nav-back-next', html`<main>next</main>`);
+      const mcpPage = context.getSelectedMcpPage();
+      await mcpPage.pptrPage.goto(server.getRoute('/nav-back-start'));
+      await mcpPage.pptrPage.goto(server.getRoute('/nav-back-next'));
+
+      const result = await mcpPage.waitForEventsAfterAction(
+        async () => {
+          await mcpPage.pptrPage.evaluate(() => {
+            setTimeout(() => history.back(), 0);
+          });
+        },
+        {waitForStableDom: false, expectNavigationIn: 1000},
+      );
+
+      assert.strictEqual(result.sameDocument, false);
+    });
+  });
+
+  it('captures navigatedToUrl and sameDocument for same-document navigation alone', async () => {
     await withMcpContext(async (response, context) => {
       server.addHtmlRoute('/nav-start-push', html`<main>start push</main>`);
       server.addHtmlRoute('/same-doc-target', html`<main>target</main>`);
@@ -236,6 +277,7 @@ describe('WaitForHelper', () => {
       );
 
       assert.strictEqual(result.navigatedToUrl, targetUrl);
+      assert.strictEqual(result.sameDocument, true);
     });
   });
 
@@ -276,5 +318,44 @@ describe('WaitForHelper', () => {
 
     assert.strictEqual(result.openedPages?.has(popupTarget), true);
     assert.strictEqual(pptrPage.listenerCount('popup'), 0);
+  });
+
+  it('reports a new document from the dedicated event and cleans the listener up', async () => {
+    const pptrPage = createMockPuppeteerPage();
+    pptrPage.url.returns('https://example.com');
+    pptrPage.waitForNavigation.returns(Promise.withResolvers<null>().promise);
+    const helper = new WaitForHelper(pptrPage, 1, 1);
+
+    const result = await helper.waitForEventsAfterAction(
+      async () => {
+        assert.strictEqual(
+          pptrPage.listenerCount('framenavigatednewdocument'),
+          1,
+        );
+        pptrPage.emit('framenavigatednewdocument', pptrPage.mainFrame());
+      },
+      {waitForStableDom: false, expectNavigationIn: 0},
+    );
+
+    assert.strictEqual(result.navigatedToUrl, 'https://example.com');
+    assert.strictEqual(result.sameDocument, false);
+    assert.strictEqual(pptrPage.listenerCount('framenavigatednewdocument'), 0);
+  });
+
+  it('ignores same-document navigations when reporting a new document', async () => {
+    const pptrPage = createMockPuppeteerPage();
+    pptrPage.url.returns('https://example.com');
+    pptrPage.waitForNavigation.returns(Promise.withResolvers<null>().promise);
+    const helper = new WaitForHelper(pptrPage, 1, 1);
+
+    const result = await helper.waitForEventsAfterAction(
+      async () => {
+        pptrPage.emit('framenavigatedsamedocument', pptrPage.mainFrame());
+      },
+      {waitForStableDom: false, expectNavigationIn: 0},
+    );
+
+    assert.strictEqual(result.navigatedToUrl, undefined);
+    assert.strictEqual(result.sameDocument, undefined);
   });
 });
